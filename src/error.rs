@@ -151,8 +151,8 @@ mod tests {
             assert!(matches!(parser_err, ParserError::Utf8(_)));
         }
 
-        // Test quick_xml::Error conversion - we'll just create one directly
-        let xml_err = quick_xml::Error::UnexpectedEof("test".to_string());
+        // Test quick_xml::Error conversion
+        let xml_err = quick_xml::Error::from(std::io::Error::other("test"));
         let parser_err = ParserError::from(xml_err);
         assert!(matches!(parser_err, ParserError::Xml(_)));
     }

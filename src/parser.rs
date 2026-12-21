@@ -90,7 +90,7 @@ pub fn parse_mjlog<R: Read>(reader: R) -> Result<ParserOutput> {
     }
 
     let mut xml_reader = Reader::from_str(&content);
-    xml_reader.trim_text(true);
+    xml_reader.config_mut().trim_text(true);
 
     let mut parser = MjlogParser::new();
     parser.parse(&mut xml_reader)?;
@@ -125,29 +125,26 @@ impl MjlogParser {
         loop {
             match reader.read_event_into(&mut buf)? {
                 XmlEvent::Start(ref e) | XmlEvent::Empty(ref e) => {
-                    let tag_name = e.name();
-                    let tag_bytes = tag_name.as_ref();
-                    match tag_bytes {
-                        b"mjloggm" => self.parse_mjloggm(e)?,
-                        b"GO" => self.parse_go(e)?,
-                        b"UN" => self.parse_un(e)?,
-                        b"TAIKYOKU" => self.parse_taikyoku(e)?,
-                        b"INIT" => self.parse_init(e)?,
-                        b"N" => self.parse_naki(e)?,
-                        b"DORA" => self.parse_dora(e)?,
-                        b"REACH" => self.parse_reach(e)?,
-                        b"AGARI" => self.parse_agari(e)?,
-                        b"RYUUKYOKU" => self.parse_ryuukyoku(e)?,
+                    let name = e.name();
+                    let tag = name.as_ref();
+                    match tag {
+                        "mjloggm" => self.parse_mjloggm(e)?,
+                        "GO" => self.parse_go(e)?,
+                        "UN" => self.parse_un(e)?,
+                        "TAIKYOKU" => self.parse_taikyoku(e)?,
+                        "INIT" => self.parse_init(e)?,
+                        "N" => self.parse_naki(e)?,
+                        "DORA" => self.parse_dora(e)?,
+                        "REACH" => self.parse_reach(e)?,
+                        "AGARI" => self.parse_agari(e)?,
+                        "RYUUKYOKU" => self.parse_ryuukyoku(e)?,
                         _ => {
                             // Check if it's a draw or discard tag
-                            if !tag_bytes.is_empty() {
-                                let first_byte = tag_bytes[0];
-                                match first_byte {
-                                    b'T' | b'U' | b'V' | b'W' => self.parse_draw(e)?,
-                                    b'D' | b'E' | b'F' | b'G' => self.parse_discard(e)?,
-                                    _ => {
-                                        debug!("Unknown tag: {:?}", std::str::from_utf8(tag_bytes));
-                                    }
+                            match tag.chars().next() {
+                                Some('T' | 'U' | 'V' | 'W') => self.parse_draw(e)?,
+                                Some('D' | 'E' | 'F' | 'G') => self.parse_discard(e)?,
+                                _ => {
+                                    debug!("Unknown tag: {tag:?}");
                                 }
                             }
                         }
@@ -171,8 +168,8 @@ impl MjlogParser {
     fn parse_mjloggm(&mut self, element: &quick_xml::events::BytesStart) -> Result<()> {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
-            if attr.key.as_ref() == b"ver" {
-                self.mjlog_version = std::str::from_utf8(&attr.value)?.to_string();
+            if attr.key.as_ref() == "ver" {
+                self.mjlog_version = attr.value.to_string();
             }
         }
         Ok(())
@@ -185,11 +182,11 @@ impl MjlogParser {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
             match attr.key.as_ref() {
-                b"type" => {
-                    type_flags = std::str::from_utf8(&attr.value)?.parse()?;
+                "type" => {
+                    type_flags = attr.value.parse()?;
                 }
-                b"lobby" => {
-                    let value: u32 = std::str::from_utf8(&attr.value)?.parse()?;
+                "lobby" => {
+                    let value: u32 = attr.value.parse()?;
                     lobby_id = if value == 0 { None } else { Some(value) };
                 }
                 _ => {}
@@ -211,8 +208,8 @@ impl MjlogParser {
 
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
-            let key = std::str::from_utf8(attr.key.as_ref())?;
-            let value = std::str::from_utf8(&attr.value)?;
+            let key = attr.key.as_ref();
+            let value = attr.value.as_ref();
 
             match key {
                 "n0" | "n1" | "n2" | "n3" => {
@@ -257,8 +254,8 @@ impl MjlogParser {
     fn parse_taikyoku(&mut self, element: &quick_xml::events::BytesStart) -> Result<()> {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
-            if attr.key.as_ref() == b"oya" {
-                let _oya: u8 = std::str::from_utf8(&attr.value)?.parse()?;
+            if attr.key.as_ref() == "oya" {
+                let _oya: u8 = attr.value.parse()?;
                 // oya (dealer) information can be stored if needed
             }
         }
@@ -273,8 +270,8 @@ impl MjlogParser {
 
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
-            let key = std::str::from_utf8(attr.key.as_ref())?;
-            let value = std::str::from_utf8(&attr.value)?;
+            let key = attr.key.as_ref();
+            let value = attr.value.as_ref();
 
             match key {
                 "seed" => seed = value.to_string(),
@@ -349,7 +346,7 @@ impl MjlogParser {
 
     fn parse_draw(&mut self, element: &quick_xml::events::BytesStart) -> Result<()> {
         let name = element.name();
-        let tag_name = std::str::from_utf8(name.as_ref())?;
+        let tag_name = name.as_ref();
         let seat = match tag_name.chars().next().unwrap_or('\0') {
             'T' => 0,
             'U' => 1,
@@ -366,7 +363,7 @@ impl MjlogParser {
             for attr in element.attributes() {
                 let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
                 if attr.key.as_ref().is_empty() {
-                    tile_id = Some(std::str::from_utf8(&attr.value)?.parse()?);
+                    tile_id = Some(attr.value.parse()?);
                     break;
                 }
             }
@@ -374,7 +371,7 @@ impl MjlogParser {
             // If no attribute, try to parse from tag name (e.g., T52 -> 52)
             if tile_id.is_none() {
                 let name = element.name();
-                let tag_name = std::str::from_utf8(name.as_ref())?;
+                let tag_name = name.as_ref();
                 if tag_name.len() > 1 {
                     if let Ok(id) = tag_name[1..].parse() {
                         tile_id = Some(id);
@@ -393,7 +390,7 @@ impl MjlogParser {
 
     fn parse_discard(&mut self, element: &quick_xml::events::BytesStart) -> Result<()> {
         let name = element.name();
-        let tag_name = std::str::from_utf8(name.as_ref())?;
+        let tag_name = name.as_ref();
         let seat = match tag_name.chars().next().unwrap_or('\0') {
             'D' => 0,
             'E' => 1,
@@ -409,7 +406,7 @@ impl MjlogParser {
             for attr in element.attributes() {
                 let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
                 if attr.key.as_ref().is_empty() {
-                    tile_id = Some(std::str::from_utf8(&attr.value)?.parse()?);
+                    tile_id = Some(attr.value.parse()?);
                     break;
                 }
             }
@@ -417,7 +414,7 @@ impl MjlogParser {
             // If no attribute, try to parse from tag name (e.g., D52 -> 52)
             if tile_id.is_none() {
                 let name = element.name();
-                let tag_name = std::str::from_utf8(name.as_ref())?;
+                let tag_name = name.as_ref();
                 if tag_name.len() > 1 {
                     if let Ok(id) = tag_name[1..].parse() {
                         tile_id = Some(id);
@@ -445,8 +442,8 @@ impl MjlogParser {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
             match attr.key.as_ref() {
-                b"who" => who = std::str::from_utf8(&attr.value)?.parse()?,
-                b"meld" => _meld = std::str::from_utf8(&attr.value)?.to_string(),
+                "who" => who = attr.value.parse()?,
+                "meld" => _meld = attr.value.to_string(),
                 _ => {}
             }
         }
@@ -468,8 +465,8 @@ impl MjlogParser {
     fn parse_dora(&mut self, element: &quick_xml::events::BytesStart) -> Result<()> {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
-            if attr.key.as_ref() == b"hai" {
-                let tile_id: u32 = std::str::from_utf8(&attr.value)?.parse()?;
+            if attr.key.as_ref() == "hai" {
+                let tile_id: u32 = attr.value.parse()?;
                 let indicator = tile_id_to_string(tile_id).into_owned();
                 if let Some(round) = &mut self.current_round {
                     round.events.push(Event::Dora { indicator });
@@ -487,10 +484,10 @@ impl MjlogParser {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
             match attr.key.as_ref() {
-                b"who" => who = std::str::from_utf8(&attr.value)?.parse()?,
-                b"step" => step = std::str::from_utf8(&attr.value)?.parse()?,
-                b"ten" => {
-                    let ten_str = std::str::from_utf8(&attr.value)?;
+                "who" => who = attr.value.parse()?,
+                "step" => step = attr.value.parse()?,
+                "ten" => {
+                    let ten_str = attr.value.as_ref();
                     let parts: Vec<&str> = ten_str.split(',').collect();
                     for (i, &part) in parts.iter().enumerate().take(4) {
                         scores[i] = part.parse()?;
@@ -519,10 +516,10 @@ impl MjlogParser {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
             match attr.key.as_ref() {
-                b"who" => who = std::str::from_utf8(&attr.value)?.parse()?,
-                b"fromWho" => from = std::str::from_utf8(&attr.value)?.parse()?,
-                b"ten" => {
-                    let ten_str = std::str::from_utf8(&attr.value)?;
+                "who" => who = attr.value.parse()?,
+                "fromWho" => from = attr.value.parse()?,
+                "ten" => {
+                    let ten_str = attr.value.as_ref();
                     let parts: Vec<&str> = ten_str.split(',').collect();
                     if parts.len() >= 3 {
                         fu = parts[0].parse()?;
@@ -530,15 +527,15 @@ impl MjlogParser {
                         han = parts[2].parse()?;
                     }
                 }
-                b"yaku" => {
+                "yaku" => {
                     // TODO: Parse yaku list
                     yakus.push(Yaku {
                         name: "Unknown".to_string(),
                         value: 1,
                     });
                 }
-                b"sc" => {
-                    let sc_str = std::str::from_utf8(&attr.value)?;
+                "sc" => {
+                    let sc_str = attr.value.as_ref();
                     let parts: Vec<&str> = sc_str.split(',').collect();
                     for (i, chunk) in parts.chunks(2).enumerate().take(4) {
                         if chunk.len() >= 2 {
@@ -574,8 +571,8 @@ impl MjlogParser {
         for attr in element.attributes() {
             let attr = attr.map_err(|e| ParserError::Attr(e.to_string()))?;
             match attr.key.as_ref() {
-                b"type" => {
-                    let type_str = std::str::from_utf8(&attr.value)?;
+                "type" => {
+                    let type_str = attr.value.as_ref();
                     reason = match type_str {
                         "nm" => RyuukyokuReason::Normal,
                         "yao9" => RyuukyokuReason::Yao9,
@@ -586,8 +583,8 @@ impl MjlogParser {
                         _ => RyuukyokuReason::Normal,
                     };
                 }
-                b"sc" => {
-                    let sc_str = std::str::from_utf8(&attr.value)?;
+                "sc" => {
+                    let sc_str = attr.value.as_ref();
                     let parts: Vec<&str> = sc_str.split(',').collect();
                     for (i, chunk) in parts.chunks(2).enumerate().take(4) {
                         if chunk.len() >= 2 {
@@ -667,8 +664,8 @@ mod tests {
     <UN n0="Player1" n1="Player2" n2="Player3" n3="Player4" dan="1,2,3,4" rate="1500,1600,1700,1800" sx="M,M,M,M"/>
 </mjloggm>"#;
 
-        // Create a temporary gzipped file
-        let mut temp_file = NamedTempFile::with_suffix(".mjlog").unwrap();
+        // Create a temporary gzipped file (parse_file decompresses by `.gz` suffix)
+        let mut temp_file = NamedTempFile::with_suffix(".mjlog.gz").unwrap();
 
         // Write gzipped content
         use flate2::write::GzEncoder;
