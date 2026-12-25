@@ -143,8 +143,8 @@ impl MjlogParser {
                             if !tag_bytes.is_empty() {
                                 let first_byte = tag_bytes[0];
                                 match first_byte {
-                                    b'T' | b'U' | b'V' | b'W' => self.parse_draw(e)?,
-                                    b'D' | b'E' | b'F' | b'G' => self.parse_discard(e)?,
+                                    b'T'..=b'W' => self.parse_draw(e)?,
+                                    b'D'..=b'G' => self.parse_discard(e)?,
                                     _ => {
                                         debug!("Unknown tag: {:?}", std::str::from_utf8(tag_bytes));
                                     }
