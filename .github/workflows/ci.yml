@@ -71,8 +71,14 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
       
+      # Prebuilt binary: compiling latest tarpaulin from crates.io can fail
+      # when a transitive crate (e.g. cargo-platform) raises rustc MSRV above
+      # this repo's pinned toolchain.
       - name: Install tarpaulin
-        run: cargo install cargo-tarpaulin
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-tarpaulin
+          fallback: none
       
       - name: Generate coverage
         run: cargo tarpaulin --verbose --all-features --workspace --timeout 120 --out xml --out html --output-dir ./coverage
